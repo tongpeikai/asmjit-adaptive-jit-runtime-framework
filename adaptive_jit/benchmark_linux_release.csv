@@ -1,0 +1,11 @@
+metric,value
+reference_ns,490
+adaptive_cached_ns,401
+cached_entries,1
+different_key_compile_ns,1052
+different_key_entries,8
+threads_2_wall_ns,304961
+threads_4_wall_ns,293071
+threads_8_wall_ns,822030
+budget_evictions,63
+budget_allocator_used,128

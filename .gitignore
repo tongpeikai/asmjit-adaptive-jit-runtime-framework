@@ -1,0 +1,17 @@
+/build
+/build_*
+build-*/
+*.exe
+*.dll
+*.so
+*.a
+*.pdb
+*.obj
+*.o
+*.out
+*.log
+.cache/
+.vscode/
+adaptive_jit/release_output.txt
+adaptive_jit/*.tmp
+.vscode

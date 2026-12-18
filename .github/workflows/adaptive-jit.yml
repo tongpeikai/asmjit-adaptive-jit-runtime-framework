@@ -1,0 +1,10 @@
+name: adaptive-jit
+on: [push, pull_request]
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: cmake -S . -B build -DASMJIT_STATIC=ON -DASMJIT_ADAPTIVE_JIT=ON -DASMJIT_TEST=ON -DCMAKE_BUILD_TYPE=Release
+      - run: cmake --build build --parallel 2 --target adaptive_jit_demo adaptive_jit_tests adaptive_jit_benchmark
+      - run: ctest --test-dir build -R adaptive_jit --output-on-failure
