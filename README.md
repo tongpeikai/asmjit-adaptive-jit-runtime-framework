@@ -1,96 +1,61 @@
-AsmJit
-------
+# AsmJit Adaptive JIT Runtime Framework
 
-AsmJit is a library for low-latency machine code generation written in C++.
+An engineering-oriented extension of the upstream [AsmJit](https://github.com/asmjit/asmjit) source tree for compiler backends, CPU instruction optimization, and low-level toolchain work. The adaptive layer is opt-in and does not change native AsmJit behavior.
 
-  * [Official Home Page (asmjit.com)](https://asmjit.com)
-  * [Official Repository (asmjit/asmjit)](https://github.com/asmjit/asmjit)
-  * [Public Chat Channel](https://app.element.io/#/room/#asmjit:matrix.org)
-  * [Zlib License](./LICENSE.md)
+## Seven independent contributions
 
-See [asmjit.com](https://asmjit.com) page for more details, examples, and documentation.
+1. Adaptive JIT admission using call heat, EWMA, compile cost, estimated benefit, and cold-start uncertainty.
+2. Concurrent machine-code cache with semantic keys, LRU eviction, single-flight compilation, and execution lifetime protection.
+3. Executable-memory budget management based on real `JitAllocator::Statistics`, admission pressure, rollback, and active-code protection.
+4. CPU-aware dispatch with real AsmJit-generated Scalar, SSE2, and host-supported AVX2 kernels, including unaligned input and tails.
+5. Register-pressure telemetry from the real register-allocation path, with live-range shortening comparison and spill/frame metrics.
+6. Correctness admission guard with reference differential checks, ABI/feature checks, fault injection, and reference fallback.
+7. Compilation-stage attribution with bounded histograms, error classes, P50/P95/P99 diagnostics, and regression checks.
 
-Project Organization
---------------------
+## Architecture
 
-  * **`/`**              - Project root - project files and scripts, `include` path points here
-    * **asmjit**         - AsmJit source code and headers
-      * **axl**          - Auxiliary library - low level primitives and utilities
-      * **core**         - Core API, backend independent except relocations
-      * **arm**          - ARM specific API, designed to be common for both AArch32 and AArch64
-      * **a64**          - AArch64 specific API, used only by AArch64 backends
-      * **x86**          - X86 specific API, used only by X86 and X64 backends
-      * **ujit**         - Universal JIT API
-    * **asmjit-testing** - Unit tests, integration tests, and benchmarks (don't embed in your project)
-      * **commons**      - Common utilities shared between tests and benchmarks
-      * **bench**        - Benchmarks
-      * **tests**        - Unit tests and integration tests
-    * **db**             - Instruction database
-    * **tools**          - Tools used to re-regenerate generated files (instruction DB, enum strings)
+The execution path is `request -> admission -> semantic cache/single-flight -> budget reservation -> AsmJit Compiler -> JitRuntime install -> guarded execution -> metrics`. Generated code is retained while an execution reference is alive; failed compilation or validation returns to the trusted C++ reference implementation. See [ARCHITECTURE.md](ARCHITECTURE.md).
 
-Roadmap
--------
+## Measured results
 
-  * See [Roadmap](https://asmjit.com/roadmap.html) page for more details
+These are small, deterministic WSL2 x86-64 measurements, not universal performance claims:
 
-Building & Development
-----------------------
+| Measurement | Result |
+|---|---:|
+| Linux Release CTest | 13/13 passed |
+| ASan adaptive test | passed |
+| Reference / cached adaptive request | 490 ns / 401 ns |
+| Different-key compilation | 1052 ns |
+| Budget-pressure evictions | 63 |
+| Real allocator used bytes | 128 B |
+| RA baseline: max live GP / spills / frame | 33 / 18 / 144 B |
+| Shortened live range: max live GP / spills | 2 / 0 |
 
-  * AsmJit has no dependencies
-  * For quick project generation, use `configure.sh` or `configure_vs...` scripts
-  * For common presets, inspect `CMakePresets.json` and invoke them as `cmake --preset xxx` - that's enough to start as presets are configured to build tests by default
+The SIMD measurements are retained as measured, including cases where Scalar/SSE2/AVX2 were slower than the reference. No unverified speedup is claimed. Raw data is in [adaptive_jit/benchmark_linux_release.csv](adaptive_jit/benchmark_linux_release.csv) and [adaptive_jit/results.csv](adaptive_jit/results.csv).
 
-Documentation
--------------
+## Build and reproduce
 
-  * [Documentation Index](https://asmjit.com/doc/index.html)
-  * [Build Instructions](https://asmjit.com/doc/group__asmjit__build.html) (includes [CMake Integration](https://asmjit.com/doc/group__asmjit__build.html#cmake_integration))
+Linux/WSL2:
 
-Contributing Guidelines & AI
-----------------------------
-
-  * See [CONTRIBUTING](./CONTRIBUTING.md) page for more details about contributing to the project
-  * Usage of AI in AsmJit is permitted with the following restrictions:
-    * Each line generated by AI must be manually verified and reviewed
-    * Code written by AI must be compatible with the rest of the library in terms of quality and conventions
-    * Using AI tools to scan AsmJit to find bugs and vulnerabilities is welcome, but bug reports should never be automatically generated
-
-Breaking Changes
-----------------
-
-Breaking the API is sometimes inevitable, what to do?
-
-  * See [Breaking Changes Guide](https://asmjit.com/doc/group__asmjit__breaking__changes.html), which is now part of AsmJit documentation
-  * See asmjit tests, they always compile and provide implementation of many use-cases
-  * Visit our [Public Chat](https://app.element.io/#/room/#asmjit:matrix.org) if you need a quick help
-
-Support & Funding
------------------
-
-  * AsmJit project has both community and commercial support, see [AsmJit's Support Page](https://asmjit.com/support.html)
-  * If you use this software commercially, please see the [Funding Page](https://kobalicek.com/funding.html) and support the development
-
-Notable Donors List:
-
-  * [ZehMatt](https://github.com/ZehMatt)
-
-Authors & Maintainers
----------------------
-
-  * Petr Kobalicek <kobalicek.petr@gmail.com> ([website](https://kobalicek.com))
-## Adaptive JIT Runtime Framework
-
-This repository preserves the upstream AsmJit source and license. The optional `adaptive_jit/` layer demonstrates an engineering-oriented runtime path using real AsmJit JIT allocation and x86 code generation: EWMA admission, semantic cache keys, single-flight compilation, LRU executable budget accounting, CPU-feature identity, scalar/SSE2/AVX2 dispatch with tails, correctness fallback, and stage diagnostics.
-
-Build and run the deterministic local smoke experiment:
-
-```powershell
-cmake -S . -B build-adaptive -DASMJIT_STATIC=ON -DASMJIT_ADAPTIVE_JIT=ON -DASMJIT_TEST=ON -DCMAKE_BUILD_TYPE=Release
-cmake --build build-adaptive --parallel 2
-ctest --test-dir build-adaptive -R adaptive_jit_smoke --output-on-failure
-build-adaptive\adaptive_jit_demo.exe
+```bash
+cmake -S . -B build-adaptive-linux-release -G Ninja \
+  -DASMJIT_STATIC=ON -DASMJIT_ADAPTIVE_JIT=ON \
+  -DASMJIT_TEST=ON -DCMAKE_BUILD_TYPE=Release
+cmake --build build-adaptive-linux-release --parallel 2
+ctest --test-dir build-adaptive-linux-release -R adaptive_jit --output-on-failure
+build-adaptive-linux-release/adaptive_jit_benchmark
 ```
 
-For the Linux matrix benchmark, build `adaptive_jit_benchmark` in the WSL2 Release tree and run it; raw output is kept in [adaptive_jit/benchmark_linux_release.csv](adaptive_jit/benchmark_linux_release.csv).
+Windows has the equivalent CMake targets, but the published validation distinction is explicit: Linux/WSL2 received the complete local Release suite and ASan adaptive test; GitHub Actions runs the lightweight adaptive smoke/targeted test; Windows Debug received the abort regression fix and targeted checks, but was not used as the complete release gate.
 
-The framework is opt-in and does not change native AsmJit behavior. See [ARCHITECTURE.md](ARCHITECTURE.md) and [EXPERIMENT_REPORT.md](EXPERIMENT_REPORT.md) for measurement scope and limitations. The compact release currently generates a scalar signed-64 reduction; vector and exact allocator-pressure extensions are not claimed as completed.
+## Source, copyright, and license
+
+AsmJit is a C++ low-latency machine-code generation library by its upstream authors. This repository preserves the upstream source, copyright notices, and [Zlib License](LICENSE.md). Upstream links: [official site](https://asmjit.com), [official repository](https://github.com/asmjit/asmjit), and [documentation](https://asmjit.com/doc/index.html). The `adaptive_jit/` directory contains the independent framework layer and its experiments; no upstream history or commit identity is fabricated.
+
+## Project documents
+
+- [ARCHITECTURE.md](ARCHITECTURE.md) — component and lifetime design.
+- [EXPERIMENT_REPORT.md](EXPERIMENT_REPORT.md) — commands, raw observations, limitations, and resource use.
+- [CHANGELOG.md](CHANGELOG.md) — project changes.
+
+The framework uses only the existing C++, CMake, Ninja, and compiler toolchain; it does not require model training, datasets, LLVM, Docker, or QEMU.
